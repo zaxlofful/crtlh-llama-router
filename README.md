@@ -362,7 +362,7 @@ curl -X DELETE http://localhost/api/fallbacks/llama3:70b
 
 ## Cost
 
-The dashboard request log lets signed-in users expand **Request details** for requests made with their account or owned API keys. Details include the request body, response body (including streamed events), and any recorded error. Payloads are retrieved on demand and are only available to the requesting user. Requests without an identifiable owner do not have payloads captured.
+The dashboard request log lets signed-in users expand **Request details** for requests made with their account or owned API keys. Details include the request body, response body (including streamed events). Payloads are retrieved on demand and are only available to the requesting user. Requests without an identifiable owner do not have payloads captured.
 
 Payloads may contain prompts, personal data and other sensitive content. They follow the request log retention policy. Capture defaults to 1 MiB per body and marks truncated payloads. Set `LLAMA_ROUTER_REQUEST_LOG_PAYLOAD_MAX_BYTES=-1` to capture complete bodies regardless of size, or `0` to disable capture. Unlimited capture can substantially increase memory and database usage.
 

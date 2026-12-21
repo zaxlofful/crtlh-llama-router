@@ -4815,8 +4815,7 @@ document.querySelectorAll('.request-details').forEach((details) => {
             if (!response.ok) throw new Error('Unable to load request details');
             const data = await response.json();
             content.replaceChildren();
-            for (const [key, label] of [['error_detail', 'Error'], ['request_payload', 'Request'], ['response_payload', 'Response']]) {
-                if (key === 'error_detail' && !data[key]) continue;
+            for (const [key, label] of [['request_payload', 'Request'], ['response_payload', 'Response']]) {
                 const heading = document.createElement('strong');
                 heading.textContent = label;
                 const body = document.createElement('pre');

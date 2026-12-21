@@ -23,7 +23,7 @@ class RequestLogRepository(Repository):
     ) -> dict[str, Any] | None:
         """Return details only for the user recorded when the request was made."""
         row = await self._select_one(
-            "SELECT request_payload, response_payload, error_detail FROM request_log "
+            "SELECT request_payload, response_payload FROM request_log "
             "WHERE id = ? AND user_id = ? AND (api_key_id IS NULL OR api_key_id IN "
             "(SELECT id FROM api_keys WHERE owner_user_id = ?))",
             (log_id, user_id, user_id),

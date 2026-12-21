@@ -45,7 +45,6 @@ async def test_payloads_are_owned_and_excluded_from_list(db: Database) -> None:
     assert await db.get_owned_request_payloads(entry.id, owner) == {
         "request_payload": '{"input":"hello"}',
         "response_payload": "world",
-        "error_detail": "HTTP 503",
     }
 
 
