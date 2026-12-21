@@ -127,6 +127,18 @@ ACTIONS: dict[str, tuple[str, str | None]] = {
     "providers.remove_address": ("provider.address_remove", "provider"),
     "providers.toggle_preferred": ("provider.address_preferred", "provider"),
     # Benchmarks, pulls and the cache
+    "capability_benchmarks.start_capability_benchmark": (
+        "capability_benchmark.start",
+        "provider",
+    ),
+    "capability_benchmarks.cancel_capability_benchmark": (
+        "capability_benchmark.cancel",
+        "benchmark",
+    ),
+    "capability_benchmarks.remove_capability_benchmark": (
+        "capability_benchmark.delete",
+        "benchmark",
+    ),
     "benchmarks.api_start_benchmark": ("benchmark.start", "provider"),
     "benchmarks.benchmark_model": ("benchmark.start", "provider"),
     "benchmarks.delete_benchmark": ("benchmark.delete", "benchmark"),
