@@ -170,6 +170,7 @@ def normalize_username(username: str) -> str:
 
 _NON_ADMIN_FORBIDDEN_PREFIXES = (
     "/api/keys",
+    "/api/capability-benchmarks",
     "/api/management-keys",
     "/api/workers",
     "/api/worker-link",

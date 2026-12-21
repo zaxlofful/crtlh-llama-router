@@ -150,6 +150,14 @@ The router checks in the background when it works again, after 5 seconds and the
 
 The score's failure rate adds a penalty to every routing mode. A provider failing at least half of its recent requests across all models, over at least five, has its circuit opened. It is then used only if no healthier provider can serve the request, and is retried as its failures age out.
 
+### Capability benchmarks
+
+The dashboard can run manual GSM8K and ARC-Challenge subsets, synthetic
+context retrieval and reasoning checks, and output-format checks. Results are
+kept separately from speed measurements and do not change routing.
+See [Capability benchmarks](docs/capability-benchmarks.md) for scoring,
+context-size limitations, and cost considerations.
+
 ### Health-check latency
 
 Every health check times each address. The router keeps a running tally per address: checks, failures, consecutive failures, last, min, max and mean, and the median and 95th percentile of the last 120 checks, about an hour at the default interval. Routing uses a moving average of successful checks on live addresses. The tallies appear on the **API Keys** tab under **Provider health** and in `/api/routing-table`.

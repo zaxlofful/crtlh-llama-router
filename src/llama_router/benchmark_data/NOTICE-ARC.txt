@@ -1,0 +1,17 @@
+ARC-Challenge test subset
+
+Source: Allen Institute for AI, allenai/ai2_arc, ARC-Challenge test split
+https://huggingface.co/datasets/allenai/ai2_arc
+Dataset revision: 210d026faf9955653af8916fad021475a3f00453
+License: Creative Commons Attribution-ShareAlike 4.0 International
+https://creativecommons.org/licenses/by-sa/4.0/
+
+First 32 rows, reformatted as JSON Lines. This subset is distributed under
+CC BY-SA 4.0. No question, choice or answer text was changed.
+
+Citation: Peter Clark, Isaac Cowhey, Oren Etzioni, Tushar Khot, Ashish
+Sabharwal, Carissa Schoenick, and Oyvind Tafjord. Think you have Solved
+Question Answering? Try ARC, the AI2 Reasoning Challenge. 2018.
+https://arxiv.org/abs/1803.05457
+
+Subset SHA-256: 922be3855b9cc21f86f9fb54216d85b4c49b3c7ffc75c99de4324cb0cd4d1efd
