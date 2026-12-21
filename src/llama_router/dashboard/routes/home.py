@@ -44,6 +44,18 @@ from .workers import _worker_rows
 router = APIRouter()
 
 
+@router.get("/api/request-log/{log_id}/details")
+async def request_log_details(request: Request, log_id: int) -> JSONResponse:
+    """Payloads are available only to the dashboard user who made the request."""
+    user = getattr(request.state, "dashboard_user", None)
+    if user is None:
+        return JSONResponse({"detail": "Sign in required"}, status_code=401)
+    details = await deps.get_db().get_owned_request_payloads(log_id, user.id)
+    if details is None:
+        return JSONResponse({"detail": "Request not found"}, status_code=404)
+    return JSONResponse(details)
+
+
 @router.get("/", response_class=HTMLResponse)
 async def dashboard(request: Request):
     pm = deps.get_pm()

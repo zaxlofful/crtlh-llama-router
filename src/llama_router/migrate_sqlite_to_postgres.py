@@ -141,6 +141,8 @@ _TABLES: list[tuple[str, list[str]]] = [
             "created_at",
             "routed_model",
             "user_id",
+            "request_payload",
+            "response_payload",
         ],
     ),
     (

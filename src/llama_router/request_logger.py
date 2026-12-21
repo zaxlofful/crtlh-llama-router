@@ -25,6 +25,7 @@ from .endpoints import UNMETERED, endpoint_class, normalize_endpoint
 from .httpx_errors import describe_httpx_error, forward_upstream_http_error
 from .json_io import json_size
 from .limits import DeadlineExceeded
+from .log_payloads import PayloadCapture, capture_json
 from .models import Provider, RequestLog
 from .pricing import Price, estimate_tokens
 from .routing_stats import ProviderStats
@@ -553,6 +554,8 @@ async def log_request(
     status: str = "ok",
     error_detail: str | None = None,
     response_body: Any = None,
+    request_payload: str | None = None,
+    response_payload: str | None = None,
     routed_model: str | None = None,
     sample: bool = False,
     ttfb_ms: float | None = None,
@@ -600,6 +603,8 @@ async def log_request(
             status=status,
             error_detail=error_detail,
             response_body=response_body,
+            request_payload=request_payload,
+            response_payload=response_payload,
             routed_model=routed_model,
             sample=sample,
             ttfb_ms=ttfb_ms,
@@ -632,6 +637,8 @@ def _build_entry(
     status: str = "ok",
     error_detail: str | None = None,
     response_body: Any = None,
+    request_payload: str | None = None,
+    response_payload: str | None = None,
     routed_model: str | None = None,
     sample: bool = False,
     ttfb_ms: float | None = None,
@@ -720,7 +727,18 @@ def _build_entry(
             tokens = token_reservation.tokens
     if charge or tokens:
         tracker.add(api_key_id, charge, user_id=user_id, tokens=tokens or 0)
+    if user_id is not None and settings.request_log_payload_max_bytes != 0:
+        if request_payload is None and request is not None:
+            request_payload = getattr(request.state, "log_request_payload", None)
+        if request_payload is None:
+            request_payload = capture_json(request_body)
+        if response_payload is None:
+            response_payload = capture_json(response_body)
+    else:
+        request_payload = response_payload = None
     return RequestLog(
+        request_payload=request_payload,
+        response_payload=response_payload,
         provider_id=provider.id if provider else None,
         provider_name=provider.name if provider else None,
         protocol=protocol,
@@ -771,6 +789,10 @@ def log_request_background(
             kwargs["api_key_id"] = getattr(request.state, "api_key_id", None)
         if kwargs.get("user_id") is None:
             kwargs["user_id"] = getattr(request.state, "quota_user_id", None)
+        if kwargs.get("request_payload") is None:
+            kwargs["request_payload"] = getattr(
+                request.state, "log_request_payload", None
+            )
         # Holds handed to this entry are the writer's to settle now; the end
         # of the request must not release them before it does.
         kept = getattr(request.state, EXTRA_RESERVATIONS_STATE, None)
@@ -986,6 +1008,11 @@ class StreamLogger:
         self._request_body = request_body
         self._start = start_time
         self._routed_model = routed_model
+        self._capture = (
+            PayloadCapture()
+            if getattr(request.state, "quota_user_id", None) is not None
+            else None
+        )
         self._total_bytes = 0
         self._first_chunk_at: float | None = None
         self._tail: deque[bytes] = deque(maxlen=_TAIL_CHUNKS)
@@ -1006,6 +1033,8 @@ class StreamLogger:
                 if self._first_chunk_at is None:
                     self._first_chunk_at = time.monotonic()
                 self._total_bytes += len(chunk)
+                if self._capture is not None:
+                    self._capture.feed(chunk)
                 self._tail.append(chunk)
                 if self._messages:
                     if len(self._head) < _HEAD_BYTES:
@@ -1039,7 +1068,7 @@ class StreamLogger:
                     describe_httpx_error(exc),
                 )
             else:
-                error_detail = str(exc)[:500]
+                error_detail = f"{type(exc).__name__}: {exc}"[:2000]
             raise
         finally:
             ended = time.monotonic()
@@ -1084,6 +1113,9 @@ class StreamLogger:
                     model=self._model,
                     request_body=self._request_body,
                     response_size=self._total_bytes,
+                    response_payload=self._capture.value()
+                    if self._capture is not None
+                    else None,
                     duration_ms=duration,
                     streamed=True,
                     status=status,

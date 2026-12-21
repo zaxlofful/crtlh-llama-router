@@ -1480,7 +1480,7 @@
     {% if show_log %}
     <div class="tab-pane fade" id="log-pane" role="tabpanel" aria-labelledby="log-tab" tabindex="0">
         {% if read_only %}
-        <p class="text-muted small">Requests made with your current API keys. Requests without a key or with a deleted key are not included.</p>
+        <p class="text-muted small">Requests made with your account or its API keys.</p>
         {% endif %}
         {% if log_entries %}
         <div class="card mb-3">
@@ -1605,6 +1605,12 @@
                             </button>
                             {% else %}
                             <span class="badge bg-danger">Error</span>
+                            {% endif %}
+                            {% if entry.user_id == dash_user.id %}
+                            <details class="mt-1 small request-details" data-log-id="{{ entry.id }}">
+                                <summary>Request details</summary>
+                                <div class="request-details-content">Loading…</div>
+                            </details>
                             {% endif %}
                         </td>
                     </tr>
@@ -4797,4 +4803,35 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 });
 </script>
+
+<script>
+document.querySelectorAll('.request-details').forEach((details) => {
+    details.addEventListener('toggle', async () => {
+        if (!details.open || details.dataset.loaded) return;
+        details.dataset.loaded = 'true';
+        const content = details.querySelector('.request-details-content');
+        try {
+            const response = await fetch('/api/request-log/' + details.dataset.logId + '/details');
+            if (!response.ok) throw new Error('Unable to load request details');
+            const data = await response.json();
+            content.replaceChildren();
+            for (const [key, label] of [['error_detail', 'Error'], ['request_payload', 'Request'], ['response_payload', 'Response']]) {
+                if (key === 'error_detail' && !data[key]) continue;
+                const heading = document.createElement('strong');
+                heading.textContent = label;
+                const body = document.createElement('pre');
+                body.className = 'text-wrap';
+                body.style.maxHeight = '24rem';
+                body.style.overflow = 'auto';
+                body.textContent = data[key] ?? 'Not captured';
+                content.append(heading, body);
+            }
+        } catch (error) {
+            content.textContent = 'Unable to load details. Close and reopen to retry.';
+            delete details.dataset.loaded;
+        }
+    });
+});
+</script>
+
 {% endblock %}
