@@ -1039,7 +1039,11 @@ class StreamLogger:
                     describe_httpx_error(exc),
                 )
             else:
-                error_detail = str(exc)[:500]
+                error_detail = f"{type(exc).__name__}: {exc}"[:500]
+            error_detail = (
+                f"{error_detail} [provider={self._provider.name}, "
+                f"endpoint={self._endpoint}, model={self._model}]"
+            )
             raise
         finally:
             ended = time.monotonic()

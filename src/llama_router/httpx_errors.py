@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import re
+from http import HTTPStatus
 from typing import Any
 
 import httpx
@@ -11,6 +13,29 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 logger = logging.getLogger(__name__)
+
+
+def public_error_detail(detail: str | None) -> str:
+    """Describe a logged failure without exposing upstream URLs or response bodies."""
+    text = detail or ""
+    status = re.match(r"^(?:HTTP |HTTPStatusError )(\d{3})", text)
+    if status:
+        code = int(status.group(1))
+        try:
+            return f"HTTP {code} {HTTPStatus(code).phrase}"
+        except ValueError:
+            return f"HTTP {code}"
+    for name, message in (
+        ("Timeout", "The upstream request timed out."),
+        ("ConnectError", "The router could not connect to the provider."),
+        ("ReadError", "The connection failed while reading the response."),
+        ("WriteError", "The connection failed while sending the request."),
+        ("ProtocolError", "The provider returned an invalid response."),
+        ("NoReachableAddress", "The provider has no reachable address."),
+    ):
+        if name in text:
+            return message
+    return "The request failed. Ask an administrator for the full error detail."
 
 
 def describe_httpx_error(exc: BaseException) -> str:
