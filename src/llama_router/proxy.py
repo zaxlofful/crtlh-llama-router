@@ -40,6 +40,7 @@ from .limits import (
     upstream_slot,
 )
 from .llamacpp_api import deps as v1_deps
+from .log_payloads import capture_bytes
 from .models import Provider
 from .outages import Trial
 from .provider_manager import ProviderManager
@@ -102,6 +103,9 @@ async def proxy_json(
     db: Database = deps.get_db()
     prefs = await routing_preferences_from_request(db, request)
     body = await json_object(request)
+    # Preserve the client body before routing modifies model and options.
+    if getattr(request.state, "quota_user_id", None) is not None:
+        request.state.log_request_payload = capture_bytes(await request.body())
     if generation:
         clamp_generation_params(body)
     model = body.get("model")
@@ -340,6 +344,12 @@ def _log_failure(
         duration_ms=duration,
         status="error",
         error_detail=detail,
+        response_payload=(
+            capture_bytes(exc.response.content)
+            if isinstance(exc, httpx.HTTPStatusError)
+            and exc.response.is_stream_consumed
+            else None
+        ),
     )
 
 

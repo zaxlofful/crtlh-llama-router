@@ -351,6 +351,8 @@ class RequestLog(BaseModel):
     streamed: bool = False
     error_detail: str | None = None
     # Locality of the provider that served it: "local" or "cloud".
+    request_payload: str | None = None
+    response_payload: str | None = None
     locality: str | None = None
     # The API key that made the request, if any.
     api_key_id: int | None = None

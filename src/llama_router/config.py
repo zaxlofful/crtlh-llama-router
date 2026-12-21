@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     trusted_proxies: str = ""
     # Request log rows older than this many days are deleted (0 keeps them all).
     request_log_retention_days: float = 30.0
+    # Maximum bytes captured per request or response for the owner's log.
+    # Zero disables capture; -1 permits unlimited capture.
+    request_log_payload_max_bytes: int = 1048576
     # Days audit trail entries are kept (0: forever); pruned with the
     # request log.
     audit_retention_days: int = 365

@@ -362,6 +362,10 @@ curl -X DELETE http://localhost/api/fallbacks/llama3:70b
 
 ## Cost
 
+The dashboard request log lets signed-in users expand **Request details** for requests made with their account or owned API keys. Details include the request body, response body (including streamed events). Payloads are retrieved on demand and are only available to the requesting user. Requests without an identifiable owner do not have payloads captured.
+
+Payloads may contain prompts, personal data and other sensitive content. They follow the request log retention policy. Capture defaults to 1 MiB per body and marks truncated payloads. Set `LLAMA_ROUTER_REQUEST_LOG_PAYLOAD_MAX_BYTES=-1` to capture complete bodies regardless of size, or `0` to disable capture. Unlimited capture can substantially increase memory and database usage.
+
 The request log records each request's tokens in and out, the API key that made it, and its cost when the provider's price for the model is known. Tokens come from the response's `usage` (or Ollama's counts); for a streamed `/v1/chat/completions` or `/v1/completions` request to a cloud provider the router asks for usage itself (`stream_options.include_usage`) and, if the client did not, keeps the extra usage-only event out of the stream it sends on. When a priced cloud model's response reports no usage at all, the request is charged an estimate: its prompt size plus its `max_tokens` (or `SPEND_ESTIMATE_COMPLETION_TOKENS`, 4096 by default, when it sets none).
 
 **Prices** are USD per million tokens, set per provider on its page: a model name, a pattern such as `gpt-4o*`, or `*` for every model. A price set by hand wins over one from the provider's own model list (OpenRouter lists one for every model). Local providers cost nothing unless priced; a cloud model with no price has an unknown cost.

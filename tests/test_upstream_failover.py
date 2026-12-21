@@ -430,3 +430,28 @@ async def test_retried_stream_is_sent_as_the_client_sent_it(
     # The usage request added for the cloud provider is not passed on.
     assert up.bodies[0]["stream_options"] == {"include_usage": True}
     assert "stream_options" not in up.bodies[1]
+
+
+@pytest.mark.parametrize("stream", [False, True])
+async def test_owned_request_records_input_and_output(
+    db: Database, v1: httpx.AsyncClient, up: Upstreams, stream: bool
+) -> None:
+    import json
+
+    owner = await db.create_dashboard_user("owner", "unused", False)
+    pid = await _provider(db, "backend", startup=100.0)
+    up.stream_chunks[pid] = [b'data: {"content":"hello"}\n\n', b"data: [DONE]\n\n"]
+    key = await _key(db, owner_user_id=owner)
+    body = {**BODY, "stream": stream}
+    response = await _post(v1, key, body)
+    assert response.status_code == 200
+    await request_logger.flush_request_log()
+    [entry] = await db.get_request_logs(owner_user_id=owner)
+    assert entry.id is not None
+    details = await db.get_owned_request_payloads(entry.id, owner)
+    assert details is not None
+    assert json.loads(details["request_payload"]) == body
+    if stream:
+        assert details["response_payload"] == response.text
+    else:
+        assert json.loads(details["response_payload"]) == response.json()

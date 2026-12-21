@@ -18,14 +18,28 @@ _TOKENS_SUM = (
 
 
 class RequestLogRepository(Repository):
+    async def get_owned_request_payloads(
+        self, log_id: int, user_id: int
+    ) -> dict[str, Any] | None:
+        """Return details only for the user recorded when the request was made."""
+        row = await self._select_one(
+            "SELECT request_payload, response_payload FROM request_log "
+            "WHERE id = ? AND user_id = ? AND (api_key_id IS NULL OR api_key_id IN "
+            "(SELECT id FROM api_keys WHERE owner_user_id = ?))",
+            (log_id, user_id, user_id),
+        )
+        return dict(row) if row else None
+
     async def save_request_log(self, entry: RequestLog) -> None:
         await self._execute(
             "INSERT INTO request_log "
             "(provider_id, provider_name, protocol, endpoint, source_ip, model, "
             "request_size, response_size, request_meta, duration_ms, ttfb_ms, "
             "router_ms, status, streamed, error_detail, locality, api_key_id, "
-            "prompt_tokens, completion_tokens, cost_usd, routed_model, user_id) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "prompt_tokens, completion_tokens, cost_usd, routed_model, user_id, "
+            "request_payload, response_payload) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
+            "?, ?, ?)",
             (
                 entry.provider_id,
                 entry.provider_name,
@@ -49,6 +63,8 @@ class RequestLogRepository(Repository):
                 entry.cost_usd,
                 entry.routed_model,
                 entry.user_id,
+                entry.request_payload,
+                entry.response_payload,
             ),
         )
 
@@ -76,6 +92,8 @@ class RequestLogRepository(Repository):
                 "locality": e.locality,
                 "api_key_id": e.api_key_id,
                 "user_id": e.user_id,
+                "request_payload": e.request_payload,
+                "response_payload": e.response_payload,
                 "prompt_tokens": e.prompt_tokens,
                 "completion_tokens": e.completion_tokens,
                 "cost_usd": e.cost_usd,
@@ -88,12 +106,14 @@ class RequestLogRepository(Repository):
             "(provider_id, provider_name, protocol, endpoint, source_ip, model, "
             "request_size, response_size, request_meta, duration_ms, ttfb_ms, "
             "router_ms, status, streamed, error_detail, locality, api_key_id, "
-            "prompt_tokens, completion_tokens, cost_usd, routed_model, user_id) "
+            "prompt_tokens, completion_tokens, cost_usd, routed_model, user_id, "
+            "request_payload, response_payload) "
             "VALUES (:provider_id, :provider_name, :protocol, :endpoint, "
             ":source_ip, :model, :request_size, :response_size, :request_meta, "
             ":duration_ms, :ttfb_ms, :router_ms, :status, :streamed, "
             ":error_detail, :locality, :api_key_id, :prompt_tokens, "
-            ":completion_tokens, :cost_usd, :routed_model, :user_id)"
+            ":completion_tokens, :cost_usd, :routed_model, :user_id, "
+            ":request_payload, :response_payload)"
         )
         sf = self._require_session_factory()
         async with sf() as session, session.begin():
@@ -154,7 +174,7 @@ class RequestLogRepository(Repository):
         else:
             raise ValueError("usage_since needs key_id or user_id")
         sql = (
-            "SELECT COALESCE(SUM(cost_usd), 0) AS cost, "  # noqa: S608 - column is one of two fixed names
+            "SELECT COALESCE(SUM(cost_usd), 0) AS cost, "  # noqa: S608 - fixed column names
             + _TOKENS_SUM
             + f" AS tokens FROM request_log WHERE {column} = ? AND created_at >= ?"
         )
@@ -226,7 +246,7 @@ class RequestLogRepository(Repository):
             )
             params.append(owner_user_id)
         rows = await self._select_all(
-            "SELECT r.api_key_id, MAX(k.key_prefix) AS key_prefix, "  # noqa: S608 - fixed clauses; values are bound
+            "SELECT r.api_key_id, MAX(k.key_prefix) AS key_prefix, "  # noqa: S608 - fixed clauses
             "MAX(k.label) AS key_label, MAX(u.username) AS owner_username, "
             "r.provider_id, COALESCE(MAX(p.name), MAX(r.provider_name)) AS provider, "
             "MAX(CASE WHEN p.id IS NULL THEN 0 ELSE 1 END) AS provider_exists, "
@@ -269,20 +289,30 @@ class RequestLogRepository(Repository):
     async def get_request_logs(
         self, limit: int = 200, offset: int = 0, *, owner_user_id: int | None = None
     ) -> list[RequestLog]:
-        """Return all logs, or only requests made with this user's existing keys."""
+        """Return all logs, or only requests recorded for this user."""
         # id breaks ties: MySQL TIMESTAMP has whole-second precision.
         if owner_user_id is None:
             rows = await self._select_all(
-                "SELECT * FROM request_log ORDER BY created_at DESC, id DESC "
+                "SELECT id, provider_id, provider_name, protocol, endpoint, source_ip, "
+                "model, routed_model, request_size, response_size, request_meta, "
+                "duration_ms, ttfb_ms, router_ms, status, streamed, error_detail, "
+                "locality, api_key_id, user_id, prompt_tokens, completion_tokens, "
+                "cost_usd, created_at FROM request_log ORDER BY created_at DESC, id "
+                "DESC "
                 "LIMIT ? OFFSET ?",
                 (limit, offset),
             )
         else:
             rows = await self._select_all(
-                "SELECT * FROM request_log WHERE api_key_id IN "
-                "(SELECT id FROM api_keys WHERE owner_user_id = ?) "
+                "SELECT id, provider_id, provider_name, protocol, endpoint, source_ip, "
+                "model, routed_model, request_size, response_size, request_meta, "
+                "duration_ms, ttfb_ms, router_ms, status, streamed, error_detail, "
+                "locality, api_key_id, user_id, prompt_tokens, completion_tokens, "
+                "cost_usd, created_at FROM request_log WHERE (api_key_id IN (SELECT id "
+                "FROM api_keys WHERE owner_user_id = ?) OR (api_key_id IS NULL AND "
+                "user_id = ?)) "
                 "ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
-                (owner_user_id, limit, offset),
+                (owner_user_id, owner_user_id, limit, offset),
             )
         return [_row_to_request_log(r) for r in rows]
 
@@ -307,9 +337,10 @@ class RequestLogRepository(Repository):
             row = await self._select_one("SELECT COUNT(*) AS cnt FROM request_log")
         else:
             row = await self._select_one(
-                "SELECT COUNT(*) AS cnt FROM request_log WHERE api_key_id IN "
-                "(SELECT id FROM api_keys WHERE owner_user_id = ?)",
-                (owner_user_id,),
+                "SELECT COUNT(*) AS cnt FROM request_log WHERE (api_key_id IN (SELECT "
+                "id FROM api_keys WHERE owner_user_id = ?) OR (api_key_id IS NULL AND "
+                "user_id = ?))",
+                (owner_user_id, owner_user_id),
             )
         return row["cnt"] if row else 0
 
@@ -335,6 +366,7 @@ def _row_to_request_log(row: Mapping[str, Any]) -> RequestLog:
         error_detail=row["error_detail"],
         locality=row.get("locality"),
         api_key_id=row.get("api_key_id"),
+        user_id=row.get("user_id"),
         prompt_tokens=row.get("prompt_tokens"),
         completion_tokens=row.get("completion_tokens"),
         cost_usd=row.get("cost_usd"),
