@@ -80,3 +80,32 @@ async def test_details_endpoint_requires_the_owner(
     page = await client.get("/")
     assert "Request details" in page.text
     assert "private" not in page.text
+
+
+def test_binary_capture_is_postgres_safe() -> None:
+    import base64
+
+    capture = PayloadCapture(100)
+    capture.feed(b"RIFF\x00\xff")
+    value = capture.value()
+    assert value == "base64:" + base64.b64encode(b"RIFF\x00\xff").decode()
+    assert "\x00" not in value
+
+
+async def test_deleted_account_cannot_read_old_payloads(db: Database) -> None:
+    owner = await db.create_dashboard_user("old", "unused", False)
+    await db.save_request_log(
+        RequestLog(
+            protocol="v1",
+            endpoint="/chat",
+            user_id=owner,
+            request_payload="private",
+            response_payload="answer",
+        )
+    )
+    [entry] = await db.get_request_logs(owner_user_id=owner)
+    assert entry.id is not None
+    await db.delete_dashboard_user(owner)
+    replacement = await db.create_dashboard_user("new", "unused", False)
+    assert await db.get_owned_request_payloads(entry.id, replacement) is None
+    assert await db.get_request_logs(owner_user_id=replacement) == []

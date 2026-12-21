@@ -25,7 +25,7 @@ from .endpoints import UNMETERED, endpoint_class, normalize_endpoint
 from .httpx_errors import describe_httpx_error, forward_upstream_http_error
 from .json_io import json_size
 from .limits import DeadlineExceeded
-from .log_payloads import PayloadCapture, capture_json
+from .log_payloads import PayloadCapture, capture_json_async
 from .models import Provider, RequestLog
 from .pricing import Price, estimate_tokens
 from .routing_stats import ProviderStats
@@ -587,6 +587,14 @@ async def log_request(
         response_size = await json_size(response_body)
     if request_size is None and request is None and request_body is not None:
         request_size = await json_size(request_body)
+    owner = user_id if user_id is not None else getattr(
+        request.state if request is not None else None, "quota_user_id", None
+    )
+    if owner is not None:
+        if request_payload is None:
+            request_payload = await capture_json_async(request_body)
+        if response_payload is None:
+            response_payload = await capture_json_async(response_body)
     await db.save_request_log(
         _build_entry(
             db,
@@ -730,10 +738,6 @@ def _build_entry(
     if user_id is not None and settings.request_log_payload_max_bytes != 0:
         if request_payload is None and request is not None:
             request_payload = getattr(request.state, "log_request_payload", None)
-        if request_payload is None:
-            request_payload = capture_json(request_body)
-        if response_payload is None:
-            response_payload = capture_json(response_body)
     else:
         request_payload = response_payload = None
     return RequestLog(
@@ -902,6 +906,15 @@ class _LogWriter:
         for db, kwargs in batch:
             try:
                 await _measure(kwargs)
+                if kwargs.get("user_id") is not None:
+                    if kwargs.get("request_payload") is None:
+                        kwargs["request_payload"] = await capture_json_async(
+                            kwargs.get("request_body")
+                        )
+                    if kwargs.get("response_payload") is None:
+                        kwargs["response_payload"] = await capture_json_async(
+                            kwargs.get("response_body")
+                        )
                 by_db.setdefault(db, []).append(_build_entry(db, **kwargs))
             except Exception:
                 logger.exception("Could not build a request log row")
@@ -1068,7 +1081,7 @@ class StreamLogger:
                     describe_httpx_error(exc),
                 )
             else:
-                error_detail = f"{type(exc).__name__}: {exc}"[:2000]
+                error_detail = str(exc)[:500]
             raise
         finally:
             ended = time.monotonic()

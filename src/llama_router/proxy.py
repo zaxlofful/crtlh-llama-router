@@ -319,10 +319,7 @@ def _log_failure(
             endpoint,
             model,
         )
-        detail = (
-            f"{provider.name} · {endpoint} · {model}: "
-            f"HTTP {exc.response.status_code}: {exc.response.text[:2000]}"
-        )
+        detail = f"HTTP {exc.response.status_code}: {exc.response.text[:400]}"
     elif isinstance(exc, httpx.HTTPError):
         detail = describe_httpx_error(exc)[:500]
         logger.error(
@@ -333,7 +330,7 @@ def _log_failure(
             describe_httpx_error(exc),
         )
     else:
-        detail = f"{type(exc).__name__}: {exc}"[:2000]
+        detail = str(exc)[:500]
     log_request_background(
         db,
         provider=provider,

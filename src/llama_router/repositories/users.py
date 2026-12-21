@@ -249,6 +249,11 @@ class DashboardUserRepository(Repository):
         statements: list[tuple[str, tuple[Any, ...]]] = [
             (seed, (_SESSION_FLOOR_KEY,)),
             (raise_floor, (user_id, _SESSION_FLOOR_KEY)),
+            (
+                "UPDATE request_log SET user_id = NULL, request_payload = NULL, "
+                "response_payload = NULL WHERE user_id = ?",
+                (user_id,),
+            ),
             ("DELETE FROM api_keys WHERE owner_user_id = ?", (user_id,)),
             (
                 "DELETE FROM user_model_group_subscriptions WHERE user_id = ? "

@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
+import base64
 import json
 
 from .config import settings
+from .json_io import LARGE_JSON_BYTES, approx_json_size
 
 
 class PayloadCapture:
@@ -25,7 +28,12 @@ class PayloadCapture:
     def value(self) -> str | None:
         if self.limit == 0:
             return None
-        value = self._data.decode("utf-8", errors="replace")
+        try:
+            value = self._data.decode("utf-8")
+            if "\x00" in value:
+                raise UnicodeError("NUL cannot be stored in PostgreSQL text")
+        except UnicodeError:
+            value = "base64:" + base64.b64encode(self._data).decode("ascii")
         return value + "\n[Payload truncated]" if self._truncated else value
 
 
@@ -39,3 +47,11 @@ def capture_json(data: object) -> str | None:
     if data is None or settings.request_log_payload_max_bytes == 0:
         return None
     return capture_bytes(json.dumps(data, ensure_ascii=False, default=str).encode())
+
+async def capture_json_async(data: object) -> str | None:
+    """Serialize large bodies away from the event loop."""
+    if data is None or settings.request_log_payload_max_bytes == 0:
+        return None
+    if approx_json_size(data) >= LARGE_JSON_BYTES:
+        return await asyncio.to_thread(capture_json, data)
+    return capture_json(data)
