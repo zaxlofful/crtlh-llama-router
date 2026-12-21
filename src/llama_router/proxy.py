@@ -327,6 +327,8 @@ def _log_failure(
         )
     else:
         detail = str(exc)[:500]
+    # Keep the HTTP status at the beginning for failure classification.
+    detail = f"{detail} [provider={provider.name}, endpoint={endpoint}, model={model}]"
     log_request_background(
         db,
         provider=provider,

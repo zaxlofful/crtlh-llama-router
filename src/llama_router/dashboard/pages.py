@@ -18,6 +18,7 @@ from markupsafe import Markup
 
 from .. import __version__
 from ..database import Database
+from ..httpx_errors import public_error_detail
 from . import deps
 
 # Counting the whole request log is a full scan, and the dashboard asks on
@@ -155,6 +156,7 @@ templates.env.globals["version"] = __version__
 templates.env.globals["ollama_library_url"] = _ollama_library_url
 templates.env.filters["localtime"] = _localtime
 templates.env.filters["when"] = _time_tag
+templates.env.filters["public_error"] = public_error_detail
 
 
 def template_auth_ctx(request: Request) -> dict[str, Any]:
